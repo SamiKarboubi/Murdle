@@ -1,196 +1,203 @@
-import { useParams } from "react-router-dom";
-import { useEffect, useState } from "react";
-import { getEnigmeDetails } from "../api/enigmes";
+import { useEffect, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { checkAccusation, getEnigmeDetails } from "../api/enigmes";
 import { createGame } from "../api/games";
+import JoinBox from "../components/JoinBox";
 import MurdleGrid from "../components/MurdleGrid";
+import { gridSize, makeGrid } from "../utils/grid";
+import useGameSocket from "../hooks/useGameSocket";
+import { loadDetectiveName, saveDetectiveName } from "../utils/detectiveName";
 import truthLogo from "../assets/truth-logo.png";
 import lieLogo from "../assets/lie-logo.png";
-import { useRef } from "react";
-import { useNavigate } from "react-router-dom";
-import { Link } from "react-router-dom";
 
+const ACCUSATION_FIELDS = [
+    { key: "suspect", label: "WHO?", list: "suspects", placeholder: "Select suspect..." },
+    { key: "weapon", label: "HOW?", list: "weapons", placeholder: "Select weapon..." },
+    { key: "location", label: "WHERE?", list: "locations", placeholder: "Select location..." },
+    { key: "motive", label: "WHY?", list: "motives", placeholder: "Select motive..." },
+];
 
+/**
+ * /enigme/:id                -> opens a fresh game and redirects to its URL
+ * /enigme/:id/game/:code     -> plays (and survives page refreshes)
+ */
 export default function EnigmePage() {
     const { id, code } = useParams();
-    const [enigme, setEnigme] = useState(null);
+    return code ? <GameView key={code} id={id} code={code} /> : <NewGame id={id} />;
+}
+
+function NewGame({ id }) {
     const navigate = useNavigate();
-
-    const socket = useRef(null);
-    const [gameCode, setGameCode] = useState(null);
-    const [joinCode, setJoinCode] = useState("");
-    const [gameState, setGameState] = useState(null);
-    const [chat, setChat] = useState([]);
-    const [message, setMessage] = useState("");
-    const [startTime, setStartTime] = useState(null);
-    
+    const [error, setError] = useState(null);
 
     useEffect(() => {
-
-        if (code) {
-            setGameCode(code);
-            connectWebSocket(code);
-        } else {
-            createGame(id).then(data => {
-                setGameCode(data.code);
-                connectWebSocket(data.code);
+        let cancelled = false;
+        createGame(id)
+            .then(data => {
+                if (!cancelled) navigate(`/enigme/${id}/game/${data.code}`, { replace: true });
+            })
+            .catch(err => {
+                if (!cancelled) setError(err.status === 404 ? "This case does not exist." : "The archives are unreachable right now.");
             });
-        }
-    }, [id, code]);
+        return () => {
+            cancelled = true;
+        };
+    }, [id, navigate]);
+
+    if (error) {
+        return (
+            <div className="notice-page">
+                <p className="notice-text">{error}</p>
+                <Link to="/" className="join-button">Back to the cases</Link>
+            </div>
+        );
+    }
+    return <p className="loading-text">Opening a new case file...</p>;
+}
+
+function GameView({ id, code }) {
+    const navigate = useNavigate();
+    const [enigme, setEnigme] = useState(null);
+    const [loadError, setLoadError] = useState(null);
+    const [solution, setSolution] = useState(null);
+    const [checking, setChecking] = useState(false);
+    const [checkError, setCheckError] = useState(null);
+    const [gridOpen, setGridOpen] = useState(false);
+
+    const { status, state, chat, players, enigmeId, startTime, updateState, sendChat } = useGameSocket(code);
 
     useEffect(() => {
-        getEnigmeDetails(id).then(setEnigme);
+        let cancelled = false;
+        setEnigme(null);
+        setLoadError(null);
+        getEnigmeDetails(id)
+            .then(data => !cancelled && setEnigme(data))
+            .catch(err => !cancelled && setLoadError(err.status === 404 ? "This case does not exist." : "The archives are unreachable right now."));
+        return () => {
+            cancelled = true;
+        };
     }, [id]);
 
-    
     useEffect(() => {
-        if (!enigme || !gameState) return;
-        
-        if (gameState.grid !== null && gameState.grid !== undefined) return;
-
-        const totalCols = enigme.suspects.length + enigme.motives.length + enigme.locations.length;
-        const totalRows = enigme.weapons.length + enigme.locations.length + enigme.motives.length;
-        const initialGrid = Array(totalRows).fill(null).map(() => Array(totalCols).fill(0));
-
-        updateGameState({ grid: initialGrid });
-    }, [enigme, gameState]);
-
-    function connectWebSocket(code) {
-        const ws = new WebSocket(`wss://web-production-5392.up.railway.app/ws/game/${code}/`);
-
-        ws.onmessage = e => {
-            const data = JSON.parse(e.data);
-
-            if (data.type === "init") {
-                setGameState(data.state);
-                setChat(data.chat);
-                setStartTime(data.startTime * 1000);
-            }
-
-            if (data.type === "state") {
-                setGameState(data.state);
-            }
-
-            if (data.type === "message") {
-                setChat(prev => [...prev, data.message]);
-            }
+        if (enigme) document.title = `${enigme.title} · Murdle`;
+        return () => {
+            document.title = "Murdle";
         };
+    }, [enigme]);
 
-        ws.onopen = () => {
-            
-        };
-
-        socket.current = ws;
-    }
-
-    function joinGame() {
-        if (!joinCode) return;
-
-        navigate(`/enigme/${id}/game/${joinCode}`);
-    }
-
-    function onGridChange(newGrid) {
-        updateGameState({
-            grid: newGrid
-        });
-    }
-
-    function onSaveGrid(savedGrid) {
-        updateGameState({
-            savedGrid: savedGrid
-        });
-    }
-
-    function onRestoreGrid(restoredGrid) {
-        updateGameState({
-            grid: restoredGrid
-        });
-    }
-
-    function updateGameState(partial) {
-        if (!gameState) return;
-
-        const newState = {
-            ...gameState,
-            ...partial
-        };
-
-        setGameState(newState);
-
-        if (socket.current && socket.current.readyState === WebSocket.OPEN) {
-            socket.current.send(JSON.stringify(
-                {
-                    "type": "state",
-                    "state": newState
-                }));
+    // A code typed by hand may belong to another case: follow it there.
+    useEffect(() => {
+        if (enigmeId && String(enigmeId) !== String(id)) {
+            navigate(`/enigme/${enigmeId}/game/${code}`, { replace: true });
         }
-    }
+    }, [enigmeId, id, code, navigate]);
 
-    function sendMessage() {
-        if (!message.trim()) return;
-        setMessage("");
-        if (socket.current && socket.current.readyState === WebSocket.OPEN) {
-            socket.current.send(JSON.stringify(
-                {
-                    "type": "chat",
-                    "chat": message
-                }));
+    // First detective in the room draws the empty grid.
+    useEffect(() => {
+        if (!enigme || !state) return;
+        const { rows, cols } = gridSize(enigme);
+        const grid = state.grid;
+        if (!grid || grid.length !== rows || grid[0]?.length !== cols) {
+            updateState({ grid: makeGrid(rows, cols) });
         }
-    }
+    }, [enigme, state, updateState]);
 
-    function handleSubmit() {
-        if (!gameState?.accusation || !startTime) return;
+    // Someone else solved it: fetch the story for us too.
+    useEffect(() => {
+        if (state?.result !== true || solution) return;
+        checkAccusation(id, state.accusation)
+            .then(res => res.correct && setSolution(res.solution))
+            .catch(() => {});
+    }, [state?.result, state?.accusation, solution, id]);
 
-        const correct = enigme.solution.cases.find(
-            c => c.id === enigme.solution.murder_id
+    if (loadError) {
+        return (
+            <div className="notice-page">
+                <p className="notice-text">{loadError}</p>
+                <Link to="/" className="join-button">Back to the cases</Link>
+            </div>
         );
+    }
 
-        const a = gameState.accusation;
-
-        const ok =
-            a.suspect === correct.suspect &&
-            a.weapon === correct.weapon &&
-            a.location === correct.location &&
-            a.motive === correct.motive;
-
-
-        const elapsedSeconds = Math.floor((Date.now() - startTime) / 1000);
-
-        const minutes = Math.floor(elapsedSeconds / 60);
-        const seconds = elapsedSeconds % 60;
-
-        updateGameState({ result: ok , solutionTime : { minutes, seconds}});
-
+    if (status === "not-found") {
+        return (
+            <div className="notice-page">
+                <p className="notice-text">Game <strong>{code}</strong> has gone cold. It expired or never existed.</p>
+                <button className="join-button" onClick={() => navigate(`/enigme/${id}`)}>Open a new game</button>
+                <Link to="/" className="homepage-link-text">Back to the cases</Link>
+            </div>
+        );
     }
 
     if (!enigme) return <p className="loading-text">Loading...</p>;
+
+    const solved = state?.result === true;
+    const accusation = state?.accusation ?? {};
+    const accusationComplete = ACCUSATION_FIELDS.every(f => accusation[f.key]);
+
+    function setAccusation(key, value) {
+        const patch = { accusation: { ...accusation, [key]: value } };
+        // A new guess makes the old "wrong!" stamp irrelevant.
+        if (state?.result === false) patch.result = null;
+        updateState(patch);
+    }
+
+    function toggleCrossed(i) {
+        if (!state) return;
+        updateState({ crossed: { ...state.crossed, [i]: !state.crossed?.[i] } });
+    }
+
+    function cycleTruth(i) {
+        if (!state) return;
+        updateState({
+            checkedTruth: { ...state.checkedTruth, [i]: ((state.checkedTruth?.[i] ?? 0) + 1) % 3 },
+        });
+    }
+
+    async function handleSubmit() {
+        if (!state || !accusationComplete || solved || checking) return;
+        setChecking(true);
+        setCheckError(null);
+        try {
+            const res = await checkAccusation(id, accusation);
+            const attempts = (state.attempts ?? 0) + 1;
+            if (res.correct) {
+                const elapsed = Math.max(0, Math.floor((Date.now() - (startTime ?? Date.now())) / 1000));
+                setSolution(res.solution);
+                updateState({
+                    result: true,
+                    attempts,
+                    solutionTime: { minutes: Math.floor(elapsed / 60), seconds: elapsed % 60 },
+                });
+            } else {
+                updateState({ result: false, attempts });
+            }
+        } catch {
+            setCheckError("The forensics lab did not answer. Try again in a moment.");
+        } finally {
+            setChecking(false);
+        }
+    }
 
     return (
         <div className="enigme-page">
             <div className="enigme-page-content">
                 <span className="homepage-link">
                     <span className="dot">•</span>
-                    <Link to={`/`} className="homepage-link-text">Return to homepage</Link></span>
+                    <Link to="/" className="homepage-link-text">Return to homepage</Link>
+                </span>
 
-                {gameCode && (
-                    <div className="game-code-container">
-                        <p className="game-code-label">Share this code to play with your friends:</p>
-                        <p className="game-code-value">{gameCode}</p>
-                    </div>
-                )}
-                {!code && (
-                    <div className="join-box">
-                        <input
-                            className="join-input"
-                            placeholder="Enter game code"
-                            value={joinCode}
-                            onChange={e => setJoinCode(e.target.value.toUpperCase())}
-                            maxLength={5}
-                        />
-                        <button className="join-button" onClick={joinGame}>
-                            JOIN A GAME
-                        </button>
-                    </div>
-                )}
+                <GameBanner
+                    code={code}
+                    status={status}
+                    players={players}
+                    startTime={startTime}
+                    solvedTime={solved ? state?.solutionTime : null}
+                    onNewGame={() => navigate(`/enigme/${id}`)}
+                />
+
+                <JoinBox currentCode={code} />
+
                 <div className="title-box"><h1 className="enigme-title">{enigme.title}</h1></div>
                 <div className="story-box">
                     <p className="intro">{enigme.story}</p>
@@ -199,12 +206,8 @@ export default function EnigmePage() {
                 <Section title="SUSPECTS">
                     <div className="grid-4">
                         {enigme.suspects.map(s => (
-                            <Card key={s.slug}>
-                                <img src={s.icon} alt={s.name} className="card-icon" />
-                                <h4 className="card-title">{s.name}</h4>
-                                <p className="card-description">{s.description}</p>
-                                <div className="card-details">{s.height} - {s.handedness} - {s.eye_color} - {s.hair_color} - {s.sign}</div>
-                            </Card>
+                            <Card key={s.slug} icon={s.icon} name={s.name} description={s.description}
+                                details={[s.height, s.handedness, s.eye_color, s.hair_color, s.sign]} />
                         ))}
                     </div>
                 </Section>
@@ -212,12 +215,7 @@ export default function EnigmePage() {
                 <Section title="LOCATIONS">
                     <div className="grid-4">
                         {enigme.locations.map(l => (
-                            <Card key={l.slug}>
-                                <img src={l.icon} alt={l.name} className="card-icon" />
-                                <h4 className="card-title">{l.name}</h4>
-                                <p className="card-description">{l.description}</p>
-                                <div className="card-details">{l.indoor}</div>
-                            </Card>
+                            <Card key={l.slug} icon={l.icon} name={l.name} description={l.description} details={[l.indoor]} />
                         ))}
                     </div>
                 </Section>
@@ -225,12 +223,7 @@ export default function EnigmePage() {
                 <Section title="WEAPONS">
                     <div className="grid-4">
                         {enigme.weapons.map(w => (
-                            <Card key={w.slug}>
-                                <img src={w.icon} alt={w.name} className="card-icon" />
-                                <h4 className="card-title">{w.name}</h4>
-                                <p className="card-description">{w.description}</p>
-                                <div className="card-details">{w.weight} - {w.material}</div>
-                            </Card>
+                            <Card key={w.slug} icon={w.icon} name={w.name} description={w.description} details={[w.weight, w.material]} />
                         ))}
                     </div>
                 </Section>
@@ -238,29 +231,21 @@ export default function EnigmePage() {
                 <Section title="MOTIVES">
                     <div className="grid-2">
                         {enigme.motives.map(m => (
-                            <Card key={m.slug}>
-                                <img src={m.icon} alt={m.name} className="card-icon" />
-                                <h4 className="card-title">{m.name}</h4>
-                            </Card>
+                            <Card key={m.slug} icon={m.icon} name={m.name} description={m.description} />
                         ))}
                     </div>
                 </Section>
 
-                <Section title="CLUES & EVIDENCE ">
-
+                <Section title="CLUES & EVIDENCE">
+                    <p className="hint-text">Click a clue once you have used it to cross it out.</p>
                     <div className="clues-box">
                         <ul className="clue-list">
                             {enigme.clues_and_evidence.map((c, i) => (
                                 <li key={i}>
                                     <span className="bullet">•</span>
-                                    <span key={i} onClick={() => {
-                                        updateGameState({
-                                            crossed: {
-                                                ...gameState.crossed,
-                                                [i]: !gameState.crossed?.[i]
-                                            }
-                                        })
-                                    }} className={gameState?.crossed?.[i] ? "crossed" : ""}>{c}</span>
+                                    <Clickable onActivate={() => toggleCrossed(i)} className={state?.crossed?.[i] ? "crossed" : ""}>
+                                        {c}
+                                    </Clickable>
                                 </li>
                             ))}
                         </ul>
@@ -268,216 +253,297 @@ export default function EnigmePage() {
                 </Section>
 
                 <Section title="STATEMENTS">
-                    <span className="clues-story">(Remember: The murderer is lying. The others are telling the truth.) </span>
+                    <span className="clues-story">(Remember: the murderer is lying. The others are telling the truth.)</span>
+                    <p className="hint-text">Click a statement to mark it as true, then as a lie.</p>
                     <div className="statements-box">
                         <ul className="statement-list">
                             {enigme.statements.map((s, i) => (
                                 <li key={i}>
                                     <span className="speaker">{s.speaker}:</span>
-                                    <span className="statement-text" onClick={() => {
-                                        updateGameState({
-                                            checkedTruth: {
-                                                ...gameState.checkedTruth,
-                                                [i]: ((gameState.checkedTruth?.[i] ?? 0) + 1) % 3
-                                            }
-                                        })
-                                    }}>{s.text}</span>
-                                    {gameState?.checkedTruth?.[i] === 1 && (
-                                        <span className="checked">
-                                            <img src={truthLogo} alt="true" />
-                                        </span>
+                                    <Clickable className="statement-text" onActivate={() => cycleTruth(i)}>{s.text}</Clickable>
+                                    {state?.checkedTruth?.[i] === 1 && (
+                                        <span className="checked"><img src={truthLogo} alt="true" /></span>
                                     )}
-
-                                    {gameState?.checkedTruth?.[i] === 2 && (
-                                        <span className="checked">
-                                            <img src={lieLogo} alt="false" />
-                                        </span>
+                                    {state?.checkedTruth?.[i] === 2 && (
+                                        <span className="checked"><img src={lieLogo} alt="lie" /></span>
                                     )}
                                 </li>
                             ))}
                         </ul>
                     </div>
                 </Section>
+
                 <div className="accusation-section">
                     <h2 className="accusation-title">Make Your Accusation</h2>
                     <div className="accusation-box">
-                        <div className="select-group">
-                            <label className="select-label">WHO?</label>
-                            <select
-                                className="accusation-select"
-                                value={gameState?.accusation?.suspect ?? ""}
-                                onChange={e => updateGameState({
-                                    accusation: { ...gameState.accusation, suspect: e.target.value }
-                                })}
-                            >
-                                <option value="">Select suspect...</option>
-                                {enigme.suspects.map(s => (
-                                    <option key={s.slug} value={s.slug}>{s.name}</option>
-                                ))}
-                            </select>
-                        </div>
+                        {ACCUSATION_FIELDS.map(field => (
+                            <div className="select-group" key={field.key}>
+                                <label className="select-label" htmlFor={`accuse-${field.key}`}>{field.label}</label>
+                                <select
+                                    id={`accuse-${field.key}`}
+                                    className="accusation-select"
+                                    value={accusation[field.key] ?? ""}
+                                    disabled={solved || !state}
+                                    onChange={e => setAccusation(field.key, e.target.value)}
+                                >
+                                    <option value="">{field.placeholder}</option>
+                                    {enigme[field.list].map(item => (
+                                        <option key={item.slug} value={item.slug}>{item.name}</option>
+                                    ))}
+                                </select>
+                            </div>
+                        ))}
 
-                        <div className="select-group">
-                            <label className="select-label">HOW?</label>
-                            <select
-                                className="accusation-select"
-                                value={gameState?.accusation?.weapon ?? ""}
-                                onChange={e => updateGameState({
-                                    accusation: { ...gameState.accusation, weapon: e.target.value }
-                                })}
-                            >
-                                <option value="">Select weapon...</option>
-                                {enigme.weapons.map(w => (
-                                    <option key={w.slug} value={w.slug}>{w.name}</option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="select-group">
-                            <label className="select-label">WHERE?</label>
-                            <select
-                                className="accusation-select"
-                                value={gameState?.accusation?.location ?? ""}
-                                onChange={e => updateGameState({
-                                    accusation: { ...gameState.accusation, location: e.target.value }
-                                })}
-                            >
-                                <option value="">Select location...</option>
-                                {enigme.locations.map(l => (
-                                    <option key={l.slug} value={l.slug}>{l.name}</option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <div className="select-group">
-                            <label className="select-label">WHY?</label>
-                            <select
-                                className="accusation-select"
-                                value={gameState?.accusation?.motive ?? ""}
-                                onChange={e => updateGameState({
-                                    accusation: { ...gameState.accusation, motive: e.target.value }
-                                })}
-                            >
-                                <option value="">Select motive...</option>
-                                {enigme.motives.map(m => (
-                                    <option key={m.slug} value={m.slug}>{m.name}</option>
-                                ))}
-                            </select>
-                        </div>
-
-                        <button disabled = {gameState?.result === true} className="accuse-button" onClick={handleSubmit}>
-                            MAKE YOUR ACCUSATION
+                        <button
+                            disabled={solved || !accusationComplete || checking || !state}
+                            className="accuse-button"
+                            onClick={handleSubmit}
+                        >
+                            {checking ? "CHECKING THE EVIDENCE..." : "MAKE YOUR ACCUSATION"}
                         </button>
+                        {!accusationComplete && !solved && (
+                            <p className="hint-text centered">Pick a suspect, a weapon, a location and a motive.</p>
+                        )}
 
-                        {gameState?.result === false && (
+                        {checkError && <div className="error-message result-message"><p>{checkError}</p></div>}
+
+                        {state?.result === false && (
                             <div className="error-message result-message">
                                 <span className="result-icon">✖</span>
                                 <p>Wrong accusation. Try again.</p>
+                                {state.attempts > 1 && <p className="attempts">{state.attempts} accusations so far.</p>}
                             </div>
                         )}
 
-                        {gameState?.result === true && (
+                        {solved && (
                             <>
                                 <div className="success-message result-message">
                                     <span className="result-icon">✔</span>
                                     <h3>You found the real solution!</h3>
                                 </div>
-
-                                <div className="solution-box">
-                                    <h3 className="solution-title">SOLUTION</h3>
-                                    <p className="solution-time">
-                                        You found the solution in {gameState?.solutionTime.minutes} minute{gameState?.solutionTime.minutes !== 1 ? "s" : ""}
-                                        {" "}and {gameState?.solutionTime.seconds} second{gameState?.solutionTime.seconds !== 1 ? "s" : ""}.
-                                    </p>
-                                    <p className="solution-story">{enigme.solution.story}</p>
-                                    <p className="solution-description">{enigme.solution.description}</p>
-                                    <div className="solution-grid">
-                                        {enigme.solution.cases.map((c, idx) => {
-                                            const suspect = enigme.suspects.find(
-                                                s => s.slug === c.suspect
-                                            );
-                                            if (!suspect) return null;
-                                            return (<div key={idx} className="solution-icon-container" title={suspect.name}>
-                                                <img src={suspect.icon} alt={suspect.name} className="solution-icon"></img>
-                                            </div>);
-                                        })
-                                        }
-                                        {enigme.solution.cases.map((c, idx) => {
-                                            const weapon = enigme.weapons.find(
-                                                w => w.slug === c.weapon
-                                            );
-                                            if (!weapon) return null;
-                                            return (<div key={idx} className="solution-icon-container" title={weapon.name}>
-                                                <img src={weapon.icon} alt={weapon.name} className="solution-icon"></img>
-                                            </div>);
-                                        })
-                                        }
-                                        {enigme.solution.cases.map((c, idx) => {
-                                            const location = enigme.locations.find(
-                                                l => l.slug === c.location
-                                            );
-                                            if (!location) return null;
-                                            return (<div key={idx} className="solution-icon-container" title={location.name}>
-                                                <img src={location.icon} alt={location.name} className="solution-icon"></img>
-                                            </div>);
-                                        })
-                                        }
-                                        {enigme.solution.cases.map((c, idx) => {
-                                            const motive = enigme.motives.find(
-                                                m => m.slug === c.motive
-                                            );
-                                            if (!motive) return null;
-                                            return (<div key={idx} className="solution-icon-container" title={motive.name}>
-                                                <img src={motive.icon} alt={motive.name} className="solution-icon"></img>
-                                            </div>);
-                                        })
-                                        }
-                                    </div>
-                                </div>
-
+                                <SolutionBox enigme={enigme} solution={solution} state={state} />
                             </>
                         )}
                     </div>
                 </div>
-                <div className="chat-section">
-                    <h2 className="chat-title">Chat</h2>
-                    <div className="chat-box">
-                        <ul className="chat-history">
-                            {chat.map((c, i) => (
 
-                                <li key={i}>
-                                    <span className="bullet">•</span>
-                                    <span className="chat-message">{c}</span>
-                                </li>
-                            ))}
-                        </ul>
-                        <div className="chat-send">
-                            <input
-                                className="chat-input"
-                                placeholder="Send a message"
-                                value={message}
-                                maxLength={100}
-                                onChange={e => setMessage(e.target.value)}
-                                onKeyDown={e => e.key === "Enter" && sendMessage()}>
-
-                            </input>
-                            <button className="chat-button" onClick={sendMessage}>Send</button>
-                        </div>
-                    </div>
-                </div>
+                <ChatBox chat={chat} onSend={sendChat} disabled={status !== "open"} />
             </div>
+
             <MurdleGrid
                 suspects={enigme.suspects}
                 weapons={enigme.weapons}
                 locations={enigme.locations}
                 motives={enigme.motives}
-                grid={gameState?.grid}
-                savedGrid={gameState?.savedGrid}
-                onGridChange={onGridChange}
-                onSaveGrid={onSaveGrid}
-                onRestoreGrid={onRestoreGrid}
+                grid={state?.grid}
+                savedGrid={state?.savedGrid}
+                onGridChange={grid => updateState({ grid })}
+                onSaveGrid={savedGrid => updateState({ savedGrid })}
+                onRestoreGrid={grid => updateState({ grid })}
+                open={gridOpen}
+                onClose={() => setGridOpen(false)}
             />
+            <button className="grid-toggle" onClick={() => setGridOpen(o => !o)} aria-label="Toggle the deduction grid">
+                {gridOpen ? "✕ CLOSE GRID" : "✎ GRID"}
+            </button>
         </div>
+    );
+}
+
+function GameBanner({ code, status, players, startTime, solvedTime, onNewGame }) {
+    const [copied, setCopied] = useState(false);
+
+    async function copyLink() {
+        try {
+            await navigator.clipboard.writeText(window.location.href);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        } catch {
+            window.prompt("Copy this link:", window.location.href);
+        }
+    }
+
+    const statusLabel = {
+        connecting: "Connecting...",
+        open: `${players} detective${players > 1 ? "s" : ""} on the case`,
+        reconnecting: "Connection lost, reconnecting...",
+    }[status];
+
+    return (
+        <div className="game-code-container">
+            <p className="game-code-label">Share this code to play with your friends:</p>
+            <p className="game-code-value">{code}</p>
+            <div className="game-code-actions">
+                <button className="small-button" onClick={copyLink}>{copied ? "LINK COPIED ✔" : "COPY INVITE LINK"}</button>
+                <button className="small-button ghost" onClick={onNewGame}>NEW GAME</button>
+            </div>
+            <div className="game-meta">
+                <span className={`status-dot status-${status}`} />
+                <span>{statusLabel}</span>
+                <span className="game-meta-sep">|</span>
+                <span>⏱ {solvedTime ? formatDuration(solvedTime.minutes * 60 + solvedTime.seconds) : <Timer startTime={startTime} />}</span>
+            </div>
+        </div>
+    );
+}
+
+function Timer({ startTime }) {
+    const [now, setNow] = useState(() => Date.now());
+    useEffect(() => {
+        const t = setInterval(() => setNow(Date.now()), 1000);
+        return () => clearInterval(t);
+    }, []);
+    if (!startTime) return "--:--";
+    return formatDuration(Math.max(0, Math.floor((now - startTime) / 1000)));
+}
+
+function formatDuration(totalSeconds) {
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = totalSeconds % 60;
+    const pad = n => String(n).padStart(2, "0");
+    return h ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+function SolutionBox({ enigme, solution, state }) {
+    if (!solution) return <p className="loading-text">Opening the sealed envelope...</p>;
+
+    const find = (list, slug) => enigme[list].find(x => x.slug === slug);
+    const time = state?.solutionTime;
+    const attempts = state?.attempts ?? 1;
+
+    return (
+        <div className="solution-box">
+            <h3 className="solution-title">SOLUTION</h3>
+            {time && (
+                <p className="solution-time">
+                    Solved in {time.minutes} minute{time.minutes !== 1 ? "s" : ""} and {time.seconds} second{time.seconds !== 1 ? "s" : ""}
+                    {attempts > 1 ? `, after ${attempts} accusations.` : ", on the first accusation. Impressive."}
+                </p>
+            )}
+            <p className="solution-story">{solution.story}</p>
+            <p className="solution-description">{solution.description}</p>
+            <div className="solution-grid" style={{ gridTemplateColumns: `repeat(${solution.cases.length}, 1fr)` }}>
+                {solution.cases.map(c => {
+                    const isMurder = c.id === solution.murder_id;
+                    const parts = [
+                        find("suspects", c.suspect),
+                        find("weapons", c.weapon),
+                        find("locations", c.location),
+                        find("motives", c.motive),
+                    ].filter(Boolean);
+                    return (
+                        <div key={c.id} className={`solution-case ${isMurder ? "murder" : ""}`}>
+                            {isMurder && <span className="murder-tag">MURDER</span>}
+                            {parts.map(p => (
+                                <img key={p.slug} src={p.icon} alt={p.name} title={p.name} className="solution-icon" />
+                            ))}
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}
+
+function ChatBox({ chat, onSend, disabled }) {
+    const [message, setMessage] = useState("");
+    const [name, setName] = useState(loadDetectiveName);
+    const [editingName, setEditingName] = useState(false);
+    const historyRef = useRef(null);
+
+    useEffect(() => {
+        const el = historyRef.current;
+        if (el) el.scrollTop = el.scrollHeight;
+    }, [chat.length]);
+
+    function send(e) {
+        e.preventDefault();
+        if (!message.trim()) return;
+        if (onSend(message.trim(), name)) setMessage("");
+    }
+
+    function commitName(value) {
+        const clean = value.trim().slice(0, 30);
+        if (clean) {
+            setName(clean);
+            saveDetectiveName(clean);
+        }
+        setEditingName(false);
+    }
+
+    return (
+        <div className="chat-section">
+            <h2 className="chat-title">Chat</h2>
+            <div className="chat-box">
+                <p className="chat-identity">
+                    You are{" "}
+                    {editingName ? (
+                        <input
+                            className="chat-name-input"
+                            defaultValue={name}
+                            autoFocus
+                            maxLength={30}
+                            onBlur={e => commitName(e.target.value)}
+                            onKeyDown={e => {
+                                if (e.key === "Enter") commitName(e.target.value);
+                                if (e.key === "Escape") setEditingName(false);
+                            }}
+                        />
+                    ) : (
+                        <button className="chat-name" onClick={() => setEditingName(true)} title="Change your name">
+                            {name} ✎
+                        </button>
+                    )}
+                </p>
+                <ul className="chat-history" ref={historyRef}>
+                    {chat.length === 0 && <li className="chat-empty">No messages yet. Share a theory!</li>}
+                    {chat.map((c, i) => (
+                        <li key={i} className={c.author === name ? "mine" : ""}>
+                            <span className="bullet">•</span>
+                            <span className="chat-message">
+                                {c.author && <strong className="chat-author">{c.author}</strong>}
+                                {c.ts && <span className="chat-time">{formatClock(c.ts)}</span>}
+                                <span>{c.text}</span>
+                            </span>
+                        </li>
+                    ))}
+                </ul>
+                <form className="chat-send" onSubmit={send}>
+                    <input
+                        className="chat-input"
+                        placeholder={disabled ? "Reconnecting..." : "Send a message"}
+                        value={message}
+                        maxLength={200}
+                        onChange={e => setMessage(e.target.value)}
+                    />
+                    <button className="chat-button" type="submit" disabled={disabled}>Send</button>
+                </form>
+            </div>
+        </div>
+    );
+}
+
+function formatClock(ts) {
+    return new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function Clickable({ onActivate, className = "", children }) {
+    return (
+        <span
+            role="button"
+            tabIndex={0}
+            className={`clickable ${className}`}
+            onClick={onActivate}
+            onKeyDown={e => {
+                if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    onActivate();
+                }
+            }}
+        >
+            {children}
+        </span>
     );
 }
 
@@ -485,13 +551,19 @@ function Section({ title, children }) {
     return (
         <div className="section">
             <h2 className="section-title">{title}</h2>
-            <div className="section-content">
-                {children}
-            </div>
+            <div className="section-content">{children}</div>
         </div>
     );
 }
 
-function Card({ children }) {
-    return <div className="murdle-card">{children}</div>;
+function Card({ icon, name, description, details }) {
+    const shownDetails = (details ?? []).filter(Boolean);
+    return (
+        <div className="murdle-card">
+            <img src={icon} alt={name} className="card-icon" />
+            <h4 className="card-title">{name}</h4>
+            {description && <p className="card-description">{description}</p>}
+            {shownDetails.length > 0 && <div className="card-details">{shownDetails.join(" - ")}</div>}
+        </div>
+    );
 }

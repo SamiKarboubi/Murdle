@@ -15,9 +15,18 @@ class Enigme(models.Model):
     statements = models.JSONField()
     
     solution = models.JSONField()
-    
+
     def __str__(self):
         return self.title
+
+    def murder_case(self):
+        """The case (suspect/weapon/location/motive) flagged as the murder."""
+        solution = self.solution or {}
+        murder_id = solution.get("murder_id")
+        for case in solution.get("cases", []):
+            if case.get("id") == murder_id:
+                return case
+        return None
     
     
 class Suspect(models.Model):

@@ -15,7 +15,7 @@ body {
   min-height: 100vh;
 }
 
-/* ============ LAYOUT PRINCIPAL ============ */
+/* ============ MAIN LAYOUT ============ */
 .page-container {
   position: relative;
   min-height: 100vh;
@@ -34,7 +34,7 @@ body {
   object-fit: contain;
 }
 
-/* ============ PAGE DE LISTE ============ */
+/* ============ CASE LIST PAGE ============ */
 .enigme-list-page {
   max-width: 800px;
   margin: 0 auto;
@@ -93,6 +93,39 @@ body {
   box-shadow: 5px 5px 0 rgba(0, 0, 0, 0.2);
 }
 
+.enigme-item-number {
+  display: block;
+  font-size: 12px;
+  color: #8b0000;
+  letter-spacing: 2px;
+  margin-bottom: 4px;
+}
+
+.enigme-item-title {
+  display: block;
+  font-size: 20px;
+  color: #111;
+}
+
+.enigme-item-teaser {
+  display: block;
+  margin-top: 6px;
+  font-size: 15px;
+  color: #666;
+  line-height: 1.5;
+}
+
+.home-subtitle {
+  text-align: center;
+  margin: 60px 0 0;
+  font-size: 20px;
+  color: #333;
+}
+
+.enigme-list-page .join-box {
+  margin: 20px 0;
+}
+
 .loading-text {
   text-align: center;
   padding: 60px 20px;
@@ -123,7 +156,7 @@ body {
   font-size: 20px;
 }
 
-/* ============ GRILLE EN L (ANCRÉE DANS LA PAGE) ============ */
+/* ============ L-SHAPED GRID (ANCHORED IN THE PAGE) ============ */
 .murdle-grid-container {
   position: sticky;
   top: 100px;
@@ -139,7 +172,7 @@ body {
   flex-direction: column;
 }
 
-/* Style de la scrollbar pour la grille */
+/* Grid scrollbar style */
 .murdle-grid-container::-webkit-scrollbar {
   width: 12px;
 }
@@ -169,7 +202,7 @@ body {
   overflow: hidden;
 }
 
-/* ============ EN-TÊTES DE COLONNES ============ */
+/* ============ COLUMN HEADERS ============ */
 .grid-header-row {
   display: flex;
   border-bottom: 2px solid #000;
@@ -238,7 +271,7 @@ body {
   object-fit: contain;
 }
 
-/* Icônes en noir pour weapons et locations, mais pas pour suspects */
+/* Weapon/location/motive icons are painted black, suspect icons keep their colours */
 .suspect-icon {
   filter: none !important;
 }
@@ -248,7 +281,7 @@ body {
   filter: brightness(0);
 }
 
-/* ============ CORPS DE LA GRILLE ============ */
+/* ============ GRID BODY ============ */
 .grid-body {
   display: flex;
   flex-direction: column;
@@ -266,7 +299,7 @@ body {
   border-bottom: none;
 }
 
-/* ============ EN-TÊTES DE LIGNES ============ */
+/* ============ ROW HEADERS ============ */
 .row-header-group {
   width: 60px;
   min-width: 60px;
@@ -324,12 +357,12 @@ body {
   filter: brightness(0);
 }
 
-/* Les icônes de suspects dans les lignes doivent garder leurs couleurs */
+/* Suspect icons in rows keep their colours */
 .row-icon.suspect-icon {
   filter: none !important;
 }
 
-/* ============ CELLULES DE LA GRILLE ============ */
+/* ============ GRID CELLS ============ */
 .grid-cells-group {
   flex: 1;
   display: flex;
@@ -342,10 +375,6 @@ body {
   display: flex;
   flex: 1;
   border-bottom: 1px solid #000;
-}
-
-.grid-row:last-child {
-  border-bottom: none;
 }
 
 .grid-row:last-child {
@@ -408,7 +437,7 @@ body {
   border-right: none;
 }
 
-/* ============ SÉPARATEURS DE SECTIONS ============ */
+/* ============ SECTION SEPARATORS ============ */
 .suspects-header {
   border-right: 2px solid #000 !important;
 }
@@ -421,7 +450,7 @@ body {
   border-right: none !important;
 }
 
-/* ============ TITRE ============ */
+/* ============ TITLE ============ */
 .enigme-title {
   text-align: center;
   color: #8b0000;
@@ -472,9 +501,22 @@ body {
   padding: 24px;
   margin: 40px 100px;
   display: flex;
-  gap: 16px;
-  align-items: center;
+  flex-direction: column;
+  gap: 10px;
   box-shadow: 4px 4px 0 rgba(0, 0, 0, 0.2);
+}
+
+.join-row {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.join-error {
+  margin: 0;
+  color: #8b0000;
+  text-align: center;
+  font-weight: bold;
 }
 
 .join-input {
@@ -587,7 +629,7 @@ body {
   margin-top: 16px;
 }
 
-/* ============ GRILLES DE CARTES ============ */
+/* ============ CARD GRIDS ============ */
 .grid-4 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -900,7 +942,7 @@ body {
   box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
 }
 
-/* ============ RÉSULTATS ============ */
+/* ============ RESULTS ============ */
 .result-message {
   margin-top: 20px;
   padding: 20px;
@@ -978,20 +1020,44 @@ body {
   color: #155724;
 }
 
-.solution-grid{
-  display : grid;
-  grid-template-columns: repeat(4,1fr);
-  gap: 20px; 
-  padding: 20px 80px;
+.solution-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  padding: 20px 0 4px;
 }
 
-.solution-icon{
+.solution-case {
+  position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  gap: 10px;
+  padding: 18px 6px 12px;
+  border: 2px dashed #bbb;
+  border-radius: 8px;
+}
+
+.solution-case.murder {
+  border: 3px solid #8b0000;
+  background: #fbeaea;
+}
+
+.murder-tag {
+  position: absolute;
+  top: -11px;
+  background: #8b0000;
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.solution-icon {
+  width: 44px;
+  height: 44px;
   object-fit: contain;
-  width: 100%;
-  height: 100%;
 }
 
 /* ============ CHAT SECTION ============ */
@@ -1160,13 +1226,42 @@ body {
     grid-template-columns: repeat(2, 1fr);
   }
   
+  /* On phones the grid used to be pinned over the whole page, hiding the
+     clues. It is now a drawer opened with the floating GRID button. */
   .murdle-grid-container {
+    display: none;
     position: fixed;
-    top: 100px;
+    top: 10px;
     right: 10px;
     left: 10px;
+    bottom: 70px;
     width: auto;
-    max-height: calc(100vh - 120px);
+    max-width: none;
+    max-height: none;
+    z-index: 50;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  }
+
+  .murdle-grid-container.open {
+    display: flex;
+  }
+
+  .grid-wrapper {
+    max-height: none;
+    flex: 1;
+  }
+
+  .game-code-container,
+  .join-box {
+    margin: 30px 0;
+  }
+
+  .join-row {
+    flex-direction: column;
+  }
+
+  .solution-grid {
+    gap: 8px;
   }
   
   .grid-cell {
@@ -1199,5 +1294,252 @@ body {
 
 .accusation-box {
     padding: 20px;
+  }
+}
+
+/* ============ ADDITIONS ============ */
+
+.join-button {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.notice-page {
+  max-width: 600px;
+  margin: 40px auto;
+  padding: 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+}
+
+.notice-text {
+  font-size: 20px;
+  line-height: 1.6;
+  color: #333;
+  text-align: center;
+}
+
+.hint-text {
+  font-size: 15px;
+  color: #777;
+  margin: 8px 0 0;
+}
+
+.hint-text.centered {
+  text-align: center;
+}
+
+.clickable {
+  cursor: pointer;
+  border-radius: 3px;
+  transition: background-color 0.15s;
+}
+
+.clickable:hover {
+  background: rgba(139, 0, 0, 0.08);
+}
+
+.clickable:focus-visible {
+  outline: 2px dashed #8b0000;
+  outline-offset: 2px;
+}
+
+/* Game banner */
+.game-code-actions {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.small-button {
+  padding: 8px 14px;
+  background: #8b0000;
+  color: #fff;
+  border: 2px solid #000;
+  border-radius: 4px;
+  font-family: 'Special Elite', 'Courier New', monospace;
+  font-size: 14px;
+  cursor: pointer;
+  letter-spacing: 1px;
+}
+
+.small-button:hover {
+  background: #a00000;
+}
+
+.small-button.ghost {
+  background: transparent;
+  color: #000;
+}
+
+.small-button.ghost:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.game-meta {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  font-size: 15px;
+  color: #444;
+  flex-wrap: wrap;
+}
+
+.game-meta-sep {
+  color: #aaa;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid #000;
+  background: #bbb;
+}
+
+.status-open {
+  background: #2e8b3a;
+}
+
+.status-reconnecting,
+.status-connecting {
+  background: #e0a800;
+  animation: blink 1s infinite;
+}
+
+@keyframes blink {
+  50% { opacity: 0.3; }
+}
+
+/* Accusation */
+.accuse-button:disabled,
+.chat-button:disabled,
+.join-button:disabled {
+  background: #b9b2a4;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.accusation-select:disabled {
+  background: #eee;
+  cursor: not-allowed;
+}
+
+.attempts {
+  font-size: 14px !important;
+  opacity: 0.8;
+}
+
+/* Grid */
+.grid-cell.maybe {
+  color: #b07d00;
+}
+
+.grid-buttons button {
+  cursor: pointer;
+  border: 2px solid #000;
+}
+
+.grid-buttons button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.grid-loading {
+  padding: 20px;
+  text-align: center;
+}
+
+.grid-toggle {
+  display: none;
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 60;
+  padding: 12px 18px;
+  background: #8b0000;
+  color: #fff;
+  border: 3px solid #000;
+  border-radius: 30px;
+  font-family: 'Special Elite', 'Courier New', monospace;
+  font-size: 16px;
+  box-shadow: 3px 3px 0 rgba(0, 0, 0, 0.3);
+  cursor: pointer;
+}
+
+.grid-close {
+  display: none;
+  align-self: flex-end;
+  margin-bottom: 6px;
+  background: #fff;
+  border: 2px solid #000;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 16px;
+  padding: 2px 10px;
+}
+
+/* Chat */
+.chat-identity {
+  margin: 0 0 16px;
+  font-size: 15px;
+  color: #555;
+}
+
+.chat-name {
+  background: none;
+  border: none;
+  border-bottom: 2px dotted #8b0000;
+  font-family: inherit;
+  font-size: 15px;
+  color: #8b0000;
+  cursor: pointer;
+  padding: 0;
+}
+
+.chat-name-input {
+  font-family: inherit;
+  font-size: 15px;
+  border: 2px solid #8b0000;
+  padding: 2px 6px;
+}
+
+.chat-history .chat-empty {
+  color: #888;
+  font-style: italic;
+}
+
+.chat-author {
+  color: #8b0000;
+  margin-right: 6px;
+}
+
+.chat-history li.mine .chat-author {
+  color: #1f2f52;
+}
+
+.chat-time {
+  font-size: 12px;
+  color: #999;
+  margin-right: 6px;
+}
+
+/* Must stay last: overrides the hidden-by-default buttons above. */
+@media (max-width: 768px) {
+  .grid-toggle,
+  .grid-close {
+    display: block;
+  }
+
+  .enigme-page {
+    padding-bottom: 90px;
   }
 }

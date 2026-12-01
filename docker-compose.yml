@@ -1,0 +1,70 @@
+# One command, one crime scene:
+#   docker compose up --build
+# then open http://localhost:8080 (admin: http://localhost:8080/admin/)
+
+name: murdle
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: murdle
+      POSTGRES_USER: murdle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-murdle}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U murdle -d murdle"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://murdle:${POSTGRES_PASSWORD:-murdle}@db:5432/murdle
+      REDIS_URL: redis://redis:6379/0
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-docker-local-secret-change-me}
+      DJANGO_DEBUG: ${DJANGO_DEBUG:-false}
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-*}
+      DJANGO_CSRF_TRUSTED_ORIGINS: ${DJANGO_CSRF_TRUSTED_ORIGINS:-http://localhost:8080,http://127.0.0.1:8080}
+      DJANGO_SERVE_MEDIA: "true"
+      SEED_DEMO: ${SEED_DEMO:-true}
+      DJANGO_SUPERUSER_USERNAME: ${ADMIN_USERNAME:-inspector}
+      DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD:-elementary}
+      DJANGO_SUPERUSER_EMAIL: ${ADMIN_EMAIL:-inspector@murdle.local}
+    volumes:
+      - media:/app/media
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: "/"
+    ports:
+      - "${PORT:-8080}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  media:
