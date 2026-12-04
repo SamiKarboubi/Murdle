@@ -312,7 +312,7 @@ body {
 
 .row-label-header {
   display: flex;
-  
+  flex: 1;
 }
 
 .row-label {
@@ -1117,6 +1117,7 @@ body {
 
 .chat-input {
   flex: 1;
+  min-width: 0;
   padding: 12px;
   border: 3px solid #000;
   background: #fff;
@@ -1189,6 +1190,13 @@ body {
 @media (max-width: 1400px) {
   .enigme-page {
     flex-direction: column;
+  }
+
+  /* Without an explicit width the column grows with its content and
+     overflows small screens. */
+  .enigme-page-content {
+    width: 100%;
+    min-width: 0;
   }
   
   .murdle-grid-container {
@@ -1534,6 +1542,66 @@ body {
 
 /* Must stay last: overrides the hidden-by-default buttons above. */
 @media (max-width: 768px) {
+  .logo {
+    max-width: 80%;
+  }
+
+  .grid-4,
+  .grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .murdle-card {
+    padding: 12px 8px;
+    overflow-wrap: anywhere;
+  }
+
+  .card-title {
+    font-size: 16px;
+  }
+
+  .card-description,
+  .card-details {
+    font-size: 14px;
+  }
+
+  .statement-list li {
+    flex-wrap: wrap;
+    gap: 4px 10px;
+  }
+
+  .statement-list li .statement-text {
+    flex: 1 1 200px;
+  }
+
+  .chat-box {
+    padding: 20px;
+  }
+
+  /* Label (20px) + icons (28px) + border fit the 50px row header. */
+  .row-label {
+    width: 20px;
+    padding: 4px 0;
+    font-size: 11px;
+    line-height: 18px;
+    border-right-width: 1px;
+  }
+
+  .row-icons {
+    flex: 1;
+    width: auto;
+    min-width: 0;
+  }
+
+  .row-icon {
+    width: 22px;
+  }
+
+  .header-label {
+    padding: 6px 0;
+    font-size: 11px;
+  }
+
   .grid-toggle,
   .grid-close {
     display: block;

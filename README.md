@@ -10,6 +10,8 @@
 
 **One murder. Four suspects. One grid. And your friends in the same room, in real time.**
 
+<img src="docs/screenshots/investigation.png" alt="An investigation in progress: crossed-out clues on the left, the deduction grid on the right" width="900">
+
 </div>
 
 ---
@@ -25,6 +27,25 @@ What makes it more than a grid on paper:
 - ⏱️ **Shared timer**, synced to the server clock, so everyone sees the same time.
 - 🔒 **Sealed solution**: it is never sent to the browser. The server checks the accusation and only reveals the story when it is right. No more cheating through the Network tab.
 - 🔄 **Refreshing no longer kills the investigation**: the URL holds the game code, and the game survives even when everyone disconnects.
+
+### 📸 Crime scene photos
+
+| Pick a case, or join a friend's | Argue about it in the chat |
+|:---:|:---:|
+| <img src="docs/screenshots/home.png" alt="Home page with the list of cases and the join box" width="460"> | <img src="docs/screenshots/chat.png" alt="Two detectives discussing the case in the chat" width="400"> |
+
+| On the go: the clues… | …and the grid, one tap away |
+|:---:|:---:|
+| <img src="docs/screenshots/mobile-clues.png" alt="Clues on a phone, with the floating GRID button" width="260"> | <img src="docs/screenshots/mobile-grid.png" alt="The deduction grid opened as a drawer on a phone" width="260"> |
+
+<details>
+<summary>🚨 The solution screen (spoils the demo case!)</summary>
+
+<br>
+
+<img src="docs/screenshots/solution.png" alt="Solution screen with the murder highlighted" width="400">
+
+</details>
 
 ---
 
@@ -246,6 +267,7 @@ In Redis, a game is spread over several keys (`game:<code>`, `:state` as a hash,
 - A ✖ cell could look locked while still clickable (lock computed over the whole row instead of the section).
 - Removing a ✔ also cleared ✖ marks still justified by another ✔.
 - On mobile, the grid was pinned **over the whole page**, hiding the clues → drawer opened with a floating button.
+- On mobile, pages overflowed to the right and the grid's row icons were cut off.
 - An incomplete accusation counted as wrong; the solution grid was fixed at 4 columns.
 
 </details>
@@ -270,10 +292,10 @@ npm run build
 
 ---
 
-## 🚚 Exhibit 10 — Current deployment
+## 🚚 Exhibit 10 — Deployment
 
 - **Backend** on Railway (`Procfile` → `start.sh` → Daphne). Variables to set: `DATABASE_URL`, `REDIS_URL`, `CLOUDINARY_URL`, `DJANGO_SECRET_KEY`.
-- **Frontend** on Vercel (`vercel.json` handles SPA routing).
+- **Frontend** on Vercel (`vercel.json` handles SPA routing). **Automatic deployments are currently turned off**: pushing to GitHub does not deploy the frontend. To turn them back on, remove the `git.deploymentEnabled` setting from `frontend/vercel.json`.
 
 > ⚠️ The WebSocket protocol changed (partial patches, new Redis keys): deploy **the backend and the frontend together**. The backend still accepts the old `state` messages, so an old frontend won't break, but it won't get the new features.
 
